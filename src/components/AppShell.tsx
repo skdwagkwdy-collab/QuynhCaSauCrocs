@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import "@/lib/install"; // nghe sớm lời báo "cài được" của Chrome, xem components/InstallHint.tsx
 
 /**
  * Bật service worker (public/sw.js) để khi mất mạng, ứng dụng trên màn hình chính

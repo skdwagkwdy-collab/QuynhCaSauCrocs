@@ -108,8 +108,12 @@ Dùng được máy chủ bất kỳ có Node.js. Điền các biến ở mục 
 
 Cần website đã có địa chỉ `https://`. Khi mở từ biểu tượng, web không còn thanh địa chỉ và nút của trình duyệt.
 
-- **iPhone:** mở web bằng Safari, bấm Chia sẻ, chọn "Thêm vào MH chính".
-- **Android:** mở bằng Chrome, bấm nút ba chấm, chọn "Thêm vào màn hình chính" hoặc "Cài đặt ứng dụng".
+Trên điện thoại, trang chủ có thẻ "Xem toàn màn hình" với nút **Lưu web**:
+
+- **Android (Chrome):** bấm nút là hiện hộp cài đặt. Nếu không hiện, làm theo hướng dẫn trên màn hình.
+- **iPhone:** nút mở hướng dẫn từng bước (Chia sẻ > Thêm vào Màn hình chính), vì iPhone không cho web tự cài.
+
+Thẻ này tự ẩn khi web đã mở từ biểu tượng. Khi xem trong tab trình duyệt bình thường thì web không thể tự ẩn thanh địa chỉ. Code nằm ở `src/components/InstallHint.tsx` và `src/lib/install.ts`.
 
 Tên, màu và biểu tượng nằm ở `src/app/cua-hang.webmanifest/route.ts` và `public/bieu-tuong/`. Khi mất mạng, ứng dụng hiện `public/mat-mang.html`.
 
