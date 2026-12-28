@@ -30,4 +30,7 @@ export type AdminProduct = ProductInput & { id: string; slug: string; updatedAt:
 /** Kết quả của một thao tác: không có error nghĩa là đã lưu. */
 export type ActionResult = { error?: string; ok?: boolean };
 
+/** needCode: mật khẩu đúng, còn thiếu mã xác thực 2 lớp. */
+export type LoginResult = ActionResult & { needCode?: boolean };
+
 export const LIMITS = { name: 120, description: 5000, alt: 200, size: 20, images: 12, sizes: 40, price: 2_000_000_000 };

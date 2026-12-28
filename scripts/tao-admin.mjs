@@ -1,5 +1,5 @@
 /**
- * Tạo tài khoản quản trị, hoặc đặt lại mật khẩu nếu tên đã có. Chạy: npm run tao-admin
+ * Tạo tài khoản quản trị, hoặc đặt lại mật khẩu (và tắt xác thực 2 lớp) nếu tên đã có. Chạy: npm run tao-admin
  * Mật khẩu được băm Argon2id ngay trên máy này, chỉ chuỗi băm được gửi lên cơ sở dữ liệu.
  */
 import { readFileSync } from "node:fs";
@@ -42,11 +42,12 @@ rl.close();
 const supabase = createClient(url, key, { auth: { persistSession: false } });
 const { data, error } = await supabase
   .from("admin_users")
-  .upsert({ username, password_hash: await hash(password, options), is_active: true }, { onConflict: "username" })
+  .upsert({ username, password_hash: await hash(password, options), is_active: true, totp_secret: null, totp_pending: null }, { onConflict: "username" })
   .select("id")
   .single();
 if (error) stop(`Chưa tạo được tài khoản: ${error.message}\nKiểm tra đã chạy supabase/migrations/0002_admin.sql chưa.`);
 
+await supabase.from("admin_recovery_codes").delete().eq("admin_id", data.id);
 // Đặt lại mật khẩu thì đăng xuất mọi thiết bị đang dùng mật khẩu cũ
 const { error: sessionError } = await supabase.from("admin_sessions").delete().eq("admin_id", data.id);
 if (sessionError) stop(`Đã lưu mật khẩu, nhưng chưa đăng xuất được các thiết bị cũ: ${sessionError.message}`);

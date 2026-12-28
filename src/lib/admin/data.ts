@@ -6,6 +6,18 @@ import type { AdminCategory, AdminProduct, AdminProductRow } from "./types";
 
 const bySortOrder = (a: { sort_order: number }, b: { sort_order: number }) => a.sort_order - b.sort_order;
 
+export async function getSecurity(): Promise<{ username: string; twoFactor: boolean; recoveryLeft: number; devices: number }> {
+  const admin = await requireAdmin();
+  const [user, codes, sessions] = await Promise.all([
+    db().from("admin_users").select("totp_secret").eq("id", admin.id).single<{ totp_secret: string | null }>(),
+    db().from("admin_recovery_codes").select("*", { count: "exact", head: true }).eq("admin_id", admin.id),
+    db().from("admin_sessions").select("*", { count: "exact", head: true }).eq("admin_id", admin.id).gt("expires_at", new Date().toISOString()),
+  ]);
+  const error = user.error ?? codes.error ?? sessions.error;
+  if (error) throw new Error(`Không đọc được thông tin bảo mật: ${error.message}`);
+  return { username: admin.username, twoFactor: user.data!.totp_secret !== null, recoveryLeft: codes.count ?? 0, devices: sessions.count ?? 0 };
+}
+
 export async function listCategories(): Promise<AdminCategory[]> {
   await requireAdmin();
   const { data, error } = await db()
