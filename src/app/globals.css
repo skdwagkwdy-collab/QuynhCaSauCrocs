@@ -1,0 +1,194 @@
+@import "tailwindcss";
+/* index.html ở thư mục gốc là bản một file cho GitHub Pages, không quét để CSS không bị thừa. */
+@source not "../../index.html";
+
+/* Bảng màu của web. Đổi màu ở đây là đổi toàn bộ trang. */
+@theme inline {
+  --font-sans: var(--font-be-vietnam-pro), system-ui, sans-serif;
+}
+@theme {
+  --color-ink: #22292b; /* chữ chính */
+  --color-muted: #5b6669; /* chữ phụ */
+  --color-line: #d9dedf; /* đường kẻ */
+  --color-field: #7d888b; /* viền ô nhập, đủ tương phản */
+  --color-paper: #ffffff; /* nền trang */
+  --color-mist: #f4f6f6; /* nền xám nhạt */
+  --color-tile: #eef0f0; /* nền ảnh sản phẩm */
+  --color-moss: #2f5a45; /* màu nhấn */
+  --color-moss-dark: #234535;
+  --color-zalo: #0062e3;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    line-height: 1.6;
+  }
+  /* Trang khách: nền xám nhạt kiểu iOS, thẻ trắng nổi lên trên */
+  body:has([data-shop]) {
+    background: var(--color-tile);
+  }
+  /* Điện thoại: chừa chỗ cho thanh nổi ở đáy, kể cả vạch Home của iPhone */
+  @media (width < 48rem) {
+    [data-shop] {
+      padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+    }
+  }
+  /* Đang mở bảng trượt thì khóa cuộn trang phía sau */
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  a,
+  button,
+  label,
+  summary {
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-moss);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Khung giới hạn bề ngang nội dung, dùng ở mọi trang */
+@utility wrap {
+  margin-inline: auto;
+  width: 100%;
+  max-width: 80rem;
+  /* max(...env()): không bị tai thỏ che khi xoay ngang điện thoại */
+  padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+  @media (width >= 40rem) {
+    padding-inline: max(1.5rem, env(safe-area-inset-left)) max(1.5rem, env(safe-area-inset-right));
+  }
+  @media (width >= 64rem) {
+    padding-inline: 2.5rem;
+  }
+}
+
+@utility btn {
+  display: inline-flex;
+  min-height: 3.25rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 999px;
+  padding-inline: 1.5rem;
+  font-weight: 600;
+  transition: background-color 0.15s, border-color 0.15s, scale 0.15s;
+  &:active {
+    scale: 0.97;
+  }
+}
+
+/* Kính mờ: đầu trang và các thanh nổi. Máy không hỗ trợ hoặc bật "Giảm độ trong suốt" thì dùng nền đặc. */
+@utility glass {
+  background: var(--color-paper);
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    background: rgb(255 255 255 / 0.72);
+    -webkit-backdrop-filter: saturate(1.8) blur(20px);
+    backdrop-filter: saturate(1.8) blur(20px);
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    background: var(--color-paper);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* Thanh nổi ở đáy màn hình điện thoại, nằm trong tầm ngón cái */
+@utility floating-bar {
+  position: fixed;
+  z-index: 40;
+  left: max(0.75rem, env(safe-area-inset-left));
+  right: max(0.75rem, env(safe-area-inset-right));
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  border: 1px solid rgb(255 255 255 / 0.6);
+  border-radius: 2rem;
+  padding: 0.375rem;
+  box-shadow: 0 8px 30px rgb(34 41 43 / 0.16), 0 1px 3px rgb(34 41 43 / 0.1);
+}
+
+/* Ô chọn nhỏ: size, khoảng giá. Dùng được cho <label> chứa input ẩn và <button aria-pressed> */
+@utility chip {
+  display: inline-flex;
+  min-width: 3rem;
+  min-height: 3rem;
+  white-space: nowrap;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-line);
+  border-radius: 0.875rem;
+  background: var(--color-paper);
+  padding-inline: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  &:hover {
+    border-color: var(--color-ink);
+  }
+  &:has(input:checked),
+  &[aria-pressed="true"] {
+    border-color: var(--color-moss);
+    background: var(--color-moss);
+    color: #fff;
+  }
+  &:has(input:focus-visible) {
+    outline: 2px solid var(--color-moss);
+    outline-offset: 2px;
+  }
+}
+
+/* Bảng trượt lên từ đáy (điện thoại) hoặc hộp giữa màn hình (máy tính), xem components/Sheet.tsx */
+.sheet {
+  position: fixed;
+  inset: auto 0 0;
+  margin: 0 auto;
+  width: 100%;
+  max-width: 34rem;
+  max-height: 88dvh;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 1.75rem 1.75rem 0 0;
+  background: var(--color-mist);
+  color: var(--color-ink);
+  transition: translate 0.35s cubic-bezier(0.32, 0.72, 0, 1);
+  @starting-style {
+    translate: 0 100%;
+  }
+  &[open] {
+    display: flex;
+  }
+  &::backdrop {
+    background: rgb(20 26 28 / 0.4);
+  }
+  @media (width >= 48rem) {
+    inset: 0;
+    margin: auto;
+    height: fit-content;
+    border-radius: 1.75rem;
+    @starting-style {
+      translate: 0 2rem;
+    }
+  }
+}
