@@ -36,6 +36,11 @@ export const ChatIcon = ({ className = "size-6" }: Props) => (
   <svg {...stroke} className={className}><path d="M12 4.500c-4.7 0-8.5 3.1-8.5 7 0 2.2 1.2 4.1 3.1 5.400L6 20l3.6-1.800c.8.2 1.6.3 2.4.3 4.7 0 8.5-3.1 8.5-7s-3.8-7-8.5-7Z" /></svg>
 );
 
+/** Nút Chia sẻ của iPhone: ô vuông có mũi tên lên */
+export const ShareIcon = ({ className = "size-6" }: Props) => (
+  <svg {...stroke} className={className}><path d="M12 15V3.5M8.5 7 12 3.500 15.500 7M8 10.500H6a1 1 0 0 0-1 1V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8.500a1 1 0 0 0-1-1h-2" /></svg>
+);
+
 /** Bong bóng chat có chữ Z, gợi nhớ Zalo */
 export const ZaloIcon = ({ className = "size-6 shrink-0" }: Props) => (
   <svg viewBox="0 0 24 24" className={className} aria-hidden="true">

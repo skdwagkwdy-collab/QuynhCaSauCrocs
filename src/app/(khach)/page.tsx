@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { InstallHint } from "@/components/InstallHint";
 import { ProductGrid } from "@/components/ProductGrid";
 import { ProductPhoto } from "@/components/ProductPhoto";
 import { getCategories, getProducts } from "@/lib/catalog";
@@ -35,6 +36,8 @@ export default async function HomePage() {
           )}
         </div>
       </section>
+
+      <InstallHint />
 
       <section className="wrap mt-14 md:mt-20" aria-labelledby="danh-muc">
         <h2 id="danh-muc" className="text-2xl font-bold tracking-tight md:text-3xl">Danh mục</h2>
