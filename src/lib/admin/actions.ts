@@ -4,22 +4,27 @@
  * Mỗi hàm ở đây là một địa chỉ mà người ngoài có thể gọi thẳng, nên hàm nào cũng tự kiểm tra
  * phiên đăng nhập và dữ liệu gửi lên. Next.js chặn sẵn yêu cầu gửi từ website khác (so Origin với Host).
  */
-import { updateTag } from "next/cache";
+import { refresh, updateTag } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { CATALOG_TAG } from "@/lib/catalog";
 import { removeAccents } from "@/lib/format";
-import { createSession, destroyAllSessions, destroySession, getAdmin } from "./auth";
+import { createSession, destroyAllSessions, destroySession, getAdmin, type Admin } from "./auth";
 import { isUuid } from "./data";
 import { adminConfigured, db } from "./db";
 import { isShopImage, removeImages } from "./images";
 import { hashPassword, PASSWORD_MAX, PASSWORD_MIN, verifyPassword } from "./password";
 import { isSetupCode, setupOpen } from "./setup";
-import { LIMITS, type ActionResult, type ProductInput } from "./types";
+import { enrollment, matchStep, newSecret, resetRecoveryCodes, useSecondFactor as checkSecondFactor, type Enrollment } from "./totp";
+import { LIMITS, type ActionResult, type LoginResult, type ProductInput } from "./types";
 
 const EXPIRED: ActionResult = {
   error: "Phiên đăng nhập đã hết hạn. Mở /admin ở một tab khác, đăng nhập lại rồi quay về đây bấm lại.",
 };
+
+const TOO_MANY = "Đã thử quá nhiều lần. Hãy đợi 15 phút rồi thử lại.";
+const USERNAME = /^[a-z0-9._-]{3,40}$/;
+const USERNAME_RULE = "Tên đăng nhập dài 3 đến 40 ký tự, chỉ gồm chữ không dấu, số, dấu chấm, gạch ngang, gạch dưới.";
 
 const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
@@ -35,7 +40,7 @@ const slugify = (name: string) =>
 
 /* ---------- Đăng nhập ---------- */
 
-export async function login(_prev: ActionResult, form: FormData): Promise<ActionResult> {
+export async function login(_prev: LoginResult, form: FormData): Promise<LoginResult> {
   if (!adminConfigured) return { error: "Website chưa nối Supabase." };
   const username = text(form.get("username")).toLowerCase();
   const password = form.get("password");
@@ -43,7 +48,7 @@ export async function login(_prev: ActionResult, form: FormData): Promise<Action
   if (!username || typeof password !== "string" || !password) return { error: "Nhập tên đăng nhập và mật khẩu." };
   if (username.length > 40 || password.length > PASSWORD_MAX) return wrong;
 
-  // Địa chỉ mạng có thể bị giả tùy nơi đặt web, nên giới hạn chính vẫn là theo tên đăng nhập.
+  // Vercel tự ghi địa chỉ thật vào đây. Ở máy chủ khác nó có thể bị giả, nên còn giới hạn theo tên đăng nhập.
   const ip = (await headers()).get("x-forwarded-for")?.split(",")[0].trim().slice(0, 64) || "khong-ro";
   const { data: allowed, error: limitError } = await db().rpc("admin_login_begin", { p_username: username, p_ip: ip });
   if (limitError) return failed("Chưa đăng nhập được", limitError);
@@ -51,14 +56,25 @@ export async function login(_prev: ActionResult, form: FormData): Promise<Action
 
   const { data: user, error } = await db()
     .from("admin_users")
-    .select("id, password_hash, is_active")
+    .select("id, password_hash, is_active, totp_secret")
     .eq("username", username)
-    .maybeSingle<{ id: string; password_hash: string; is_active: boolean }>();
+    .maybeSingle<{ id: string; password_hash: string; is_active: boolean; totp_secret: string | null }>();
   if (error) return failed("Chưa đăng nhập được", error);
   const ok = await verifyPassword(user?.password_hash, password);
   if (!ok || !user?.is_active) return wrong;
 
-  await db().from("admin_login_attempts").delete().eq("username", username);
+  if (user.totp_secret) {
+    const code = text(form.get("code"));
+    if (!code) return { needCode: true };
+    const { data: codeAllowed, error: codeLimitError } = await db().rpc("admin_login_begin", { p_username: `2fa:${user.id}`, p_ip: "2fa" });
+    if (codeLimitError) return { ...failed("Chưa đăng nhập được", codeLimitError), needCode: true };
+    if (!codeAllowed) return { error: TOO_MANY, needCode: true };
+    if (code.length > 40 || !(await checkSecondFactor(user.id, user.totp_secret, code))) {
+      return { error: "Mã không đúng hoặc đã dùng rồi. Hãy đợi mã mới rồi nhập lại.", needCode: true };
+    }
+  }
+
+  await db().from("admin_login_attempts").delete().in("username", [username, `2fa:${user.id}`]);
   await destroySession(); // bỏ phiên cũ của trình duyệt này, nếu có
   await createSession(user.id);
   redirect("/admin");
@@ -71,9 +87,7 @@ export async function createFirstAdmin(_prev: ActionResult, form: FormData): Pro
   const username = text(form.get("username")).toLowerCase();
   const password = form.get("password");
   if (typeof code !== "string" || typeof password !== "string") return { error: "Nhập đủ các ô." };
-  if (!/^[a-z0-9._-]{3,40}$/.test(username)) {
-    return { error: "Tên đăng nhập dài 3 đến 40 ký tự, chỉ gồm chữ không dấu, số, dấu chấm, gạch ngang, gạch dưới." };
-  }
+  if (!USERNAME.test(username)) return { error: USERNAME_RULE };
   if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX) {
     return { error: `Mật khẩu cần từ ${PASSWORD_MIN} đến ${PASSWORD_MAX} ký tự.` };
   }
@@ -100,6 +114,22 @@ export async function logout() {
   redirect("/admin/dang-nhap");
 }
 
+/**
+ * Hỏi lại mật khẩu trước các thay đổi quan trọng, để người mượn máy đang đăng nhập không chiếm được tài khoản.
+ * Trả về null khi đúng. Dùng chung giới hạn số lần thử với đăng nhập.
+ */
+async function checkPassword(admin: Admin, password: unknown): Promise<ActionResult | null> {
+  if (typeof password !== "string" || !password) return { error: "Nhập mật khẩu hiện tại." };
+  if (password.length > PASSWORD_MAX) return { error: "Mật khẩu hiện tại không đúng." };
+  const { data: allowed, error: limitError } = await db().rpc("admin_login_begin", { p_username: admin.username, p_ip: "trong-quan-tri" });
+  if (limitError) return failed("Chưa kiểm tra được mật khẩu", limitError);
+  if (!allowed) return { error: TOO_MANY };
+  const { data: user, error } = await db()
+    .from("admin_users").select("password_hash").eq("id", admin.id).single<{ password_hash: string }>();
+  if (error) return failed("Chưa kiểm tra được mật khẩu", error);
+  return (await verifyPassword(user.password_hash, password)) ? null : { error: "Mật khẩu hiện tại không đúng." };
+}
+
 export async function changePassword(_prev: ActionResult, form: FormData): Promise<ActionResult> {
   const admin = await getAdmin();
   if (!admin) return EXPIRED;
@@ -110,21 +140,98 @@ export async function changePassword(_prev: ActionResult, form: FormData): Promi
   if (next.length > PASSWORD_MAX || current.length > PASSWORD_MAX) return { error: "Mật khẩu quá dài." };
   if (next !== form.get("confirm")) return { error: "Hai lần nhập mật khẩu mới không giống nhau." };
 
-  // Dùng chung giới hạn với đăng nhập, để người mượn máy không dò được mật khẩu cũ ở đây.
-  const { data: allowed, error: limitError } = await db().rpc("admin_login_begin", { p_username: admin.username, p_ip: "doi-mat-khau" });
-  if (limitError) return failed("Chưa đổi được mật khẩu", limitError);
-  if (!allowed) return { error: "Đã thử quá nhiều lần. Hãy đợi 15 phút rồi thử lại." };
-
-  const { data: user, error: readError } = await db()
-    .from("admin_users").select("password_hash").eq("id", admin.id).single<{ password_hash: string }>();
-  if (readError) return failed("Chưa đổi được mật khẩu", readError);
-  if (!(await verifyPassword(user.password_hash, current))) return { error: "Mật khẩu hiện tại không đúng." };
+  const denied = await checkPassword(admin, current);
+  if (denied) return denied;
 
   const { error } = await db().from("admin_users").update({ password_hash: await hashPassword(next) }).eq("id", admin.id);
   if (error) return failed("Chưa đổi được mật khẩu", error);
   await db().from("admin_login_attempts").delete().eq("username", admin.username);
   await destroyAllSessions(admin.id);
   await createSession(admin.id);
+  return { ok: true };
+}
+
+/** Đổi tên đăng nhập. Tên khó đoán giúp người lạ không dò được và không cố tình làm khóa tài khoản. */
+export async function changeUsername(_prev: ActionResult, form: FormData): Promise<ActionResult> {
+  const admin = await getAdmin();
+  if (!admin) return EXPIRED;
+  const username = text(form.get("username")).toLowerCase();
+  if (!USERNAME.test(username)) return { error: USERNAME_RULE };
+  const denied = await checkPassword(admin, form.get("current"));
+  if (denied) return denied;
+  const { error } = await db().from("admin_users").update({ username }).eq("id", admin.id);
+  if (error?.code === "23505") return { error: "Tên này đã có người dùng." };
+  if (error) return failed("Chưa đổi được tên đăng nhập", error);
+  await db().from("admin_login_attempts").delete().eq("username", admin.username);
+  refresh();
+  return { ok: true };
+}
+
+/** Đăng xuất mọi nơi, chỉ giữ lại máy đang dùng. */
+export async function logoutOthers(): Promise<ActionResult> {
+  const admin = await getAdmin();
+  if (!admin) return EXPIRED;
+  await destroyAllSessions(admin.id);
+  await createSession(admin.id);
+  refresh();
+  return { ok: true };
+}
+
+/* ---------- Xác thực 2 lớp ---------- */
+
+/** Bước 1: tạo khóa để quét bằng điện thoại. Chưa có hiệu lực cho đến khi nhập đúng mã đầu tiên. */
+export async function startTwoFactor(password: string): Promise<ActionResult & { enrollment?: Enrollment }> {
+  const admin = await getAdmin();
+  if (!admin) return EXPIRED;
+  const denied = await checkPassword(admin, password);
+  if (denied) return denied;
+  const secret = newSecret();
+  const { data, error } = await db()
+    .from("admin_users").update({ totp_pending: secret }).eq("id", admin.id).is("totp_secret", null).select("id");
+  if (error) return failed("Chưa bật được xác thực 2 lớp", error);
+  if (data.length === 0) return { error: "Xác thực 2 lớp đang bật rồi." };
+  return { enrollment: enrollment(secret, admin.username) };
+}
+
+/** Bước 2: nhập đúng mã thì bật, đăng xuất các thiết bị khác và trả về mã dự phòng (chỉ hiện một lần). */
+export async function confirmTwoFactor(rawCode: string): Promise<ActionResult & { recoveryCodes?: string[] }> {
+  const admin = await getAdmin();
+  if (!admin) return EXPIRED;
+  const { data: user, error } = await db()
+    .from("admin_users").select("totp_pending").eq("id", admin.id).single<{ totp_pending: string | null }>();
+  if (error) return failed("Chưa bật được xác thực 2 lớp", error);
+  if (!user.totp_pending) return { error: "Hãy làm lại từ đầu." };
+  const step = matchStep(user.totp_pending, text(rawCode).replace(/\s/g, ""));
+  if (step === null) return { error: "Mã không đúng. Kiểm tra giờ trên điện thoại rồi nhập mã mới." };
+
+  const recoveryCodes = await resetRecoveryCodes(admin.id);
+  const { error: saveError } = await db()
+    .from("admin_users")
+    .update({ totp_secret: user.totp_pending, totp_pending: null, totp_last_step: step })
+    .eq("id", admin.id);
+  if (saveError) return failed("Chưa bật được xác thực 2 lớp", saveError);
+  await destroyAllSessions(admin.id);
+  await createSession(admin.id);
+  return { recoveryCodes };
+}
+
+/** Tắt: cần cả mật khẩu và một mã đang có hiệu lực. */
+export async function disableTwoFactor(_prev: ActionResult, form: FormData): Promise<ActionResult> {
+  const admin = await getAdmin();
+  if (!admin) return EXPIRED;
+  const denied = await checkPassword(admin, form.get("current"));
+  if (denied) return denied;
+  const { data: user, error } = await db()
+    .from("admin_users").select("totp_secret").eq("id", admin.id).single<{ totp_secret: string | null }>();
+  if (error) return failed("Chưa tắt được xác thực 2 lớp", error);
+  const code = text(form.get("code"));
+  if (user.totp_secret && (code.length > 40 || !(await checkSecondFactor(admin.id, user.totp_secret, code)))) {
+    return { error: "Mã không đúng hoặc đã dùng rồi. Hãy đợi mã mới rồi nhập lại." };
+  }
+  const { error: saveError } = await db().from("admin_users").update({ totp_secret: null, totp_pending: null }).eq("id", admin.id);
+  if (saveError) return failed("Chưa tắt được xác thực 2 lớp", saveError);
+  await db().from("admin_recovery_codes").delete().eq("admin_id", admin.id);
+  refresh();
   return { ok: true };
 }
 

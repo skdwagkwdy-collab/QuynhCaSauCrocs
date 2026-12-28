@@ -57,7 +57,7 @@ Cách hoạt động của hai nút:
 
 Làm sau mục 3.
 
-1. Trong **SQL Editor** của Supabase, dán và chạy `supabase/migrations/0002_admin.sql`.
+1. Trong **SQL Editor** của Supabase, dán và chạy `supabase/migrations/0002_admin.sql`, rồi `0003_bao_mat.sql`.
 2. Vào **Project Settings > API Keys**, lấy **secret key** (dự án cũ gọi là service_role key), điền vào dòng `SUPABASE_SECRET_KEY` trong `.env.local`. Khóa này có toàn quyền với dữ liệu, không gửi cho ai.
 3. Tạo tài khoản Admin. Lệnh sẽ hỏi tên đăng nhập và mật khẩu:
 
@@ -67,7 +67,7 @@ Làm sau mục 3.
 
 4. Chạy lại web rồi mở http://localhost:3000/admin.
 
-Quên mật khẩu thì chạy lại `npm run tao-admin` với đúng tên cũ để đặt mật khẩu mới. Muốn khóa một tài khoản, sửa `is_active` thành `false` trong bảng `admin_users`.
+Quên mật khẩu, hoặc mất cả điện thoại lẫn mã dự phòng, thì chạy lại `npm run tao-admin` với đúng tên cũ: lệnh đặt mật khẩu mới và tắt xác thực 2 lớp. Muốn khóa một tài khoản, sửa `is_active` thành `false` trong bảng `admin_users`.
 
 Khi lưu, trang bán hàng đổi theo ngay. Sửa thẳng trong Table Editor của Supabase thì mất khoảng 1 phút.
 
@@ -76,7 +76,9 @@ Khi lưu, trang bán hàng đổi theo ngay. Sửa thẳng trong Table Editor c�
 - Mật khẩu băm bằng **Argon2id**. Cơ sở dữ liệu từ chối lưu chuỗi không phải Argon2id.
 - Phiên đăng nhập kéo dài 7 ngày, nằm trong cookie `HttpOnly`, `Secure`, `SameSite=Lax`. Cơ sở dữ liệu chỉ giữ mã băm của phiên. Đăng xuất hoặc đổi mật khẩu thì phiên cũ mất hiệu lực ngay.
 - Mỗi trang, thao tác lưu và API quản trị đều tự kiểm tra phiên. Khách cầm publishable key chỉ đọc được sản phẩm đang bán.
-- Sai 10 lần trong 15 phút thì tên đăng nhập đó bị khóa tạm 15 phút.
+- **Xác thực 2 lớp** (mã 6 số, chuẩn TOTP): bật ở mục Tài khoản, có 8 mã dự phòng dùng một lần. Đổi tên đăng nhập, đổi mật khẩu, bật hay tắt xác thực 2 lớp đều phải nhập lại mật khẩu.
+- Sai 10 lần trong 15 phút thì địa chỉ mạng đó bị chặn đăng nhập vào tên đó. Giới hạn chung là 30 lần cho một địa chỉ mạng và 50 lần cho một tên.
+- Mọi trang có Content-Security-Policy: trình duyệt chỉ chạy mã của chính website, và web khác không nhúng được trang này.
 - Bản chạy thật (`npm run build` rồi `npm run start`) cần `https://` để đăng nhập, vì cookie chỉ gửi qua kết nối an toàn. Mở bằng `http://` qua mạng nội bộ sẽ không đăng nhập được. Trên máy đang chạy web thì dùng `npm run dev`.
 
 ## 5. Đưa lên mạng
@@ -85,7 +87,7 @@ Khi lưu, trang bán hàng đổi theo ngay. Sửa thẳng trong Table Editor c�
 
 1. Mở [vercel.com/new](https://vercel.com/new), đăng nhập bằng GitHub, chọn kho này. Ở **Environment Variables** thêm `ADMIN_SETUP_CODE` với một mã tự đặt từ 12 ký tự, rồi bấm **Deploy**. Lúc này web chạy bằng dữ liệu mẫu.
 2. Trong dự án trên Vercel, mở **Storage**, tạo cơ sở dữ liệu **Supabase**, chọn vùng Singapore và nối vào dự án. Vercel tự điền địa chỉ và các khóa Supabase, không cần chép tay.
-3. Trong **SQL Editor** của Supabase, chạy `0001_catalog.sql` rồi `0002_admin.sql` trong `supabase/migrations/`. Muốn có sản phẩm mẫu thì chạy thêm `supabase/seed.sql`.
+3. Trong **SQL Editor** của Supabase, chạy lần lượt `0001_catalog.sql`, `0002_admin.sql`, `0003_bao_mat.sql` trong `supabase/migrations/`. Muốn có sản phẩm mẫu thì chạy thêm `supabase/seed.sql`.
 4. Trên Vercel, mở **Deployments**, bấm **Redeploy** để web nhận các khóa mới.
 5. Mở `/admin`, nhập mã ở bước 1 và đặt tên đăng nhập, mật khẩu. Trang tạo tài khoản tự đóng khi đã có một tài khoản. Sau đó nên xóa biến `ADMIN_SETUP_CODE`.
 
@@ -147,11 +149,12 @@ src/
   lib/filters.ts          Quy tắc lọc và tìm kiếm
   lib/contact.ts          Tạo link và lời nhắn Zalo, Messenger
   lib/admin/auth.ts       Phiên đăng nhập, kiểm tra quyền Admin
+  lib/admin/totp.ts       Xác thực 2 lớp và mã dự phòng
   lib/admin/setup.ts      Điều kiện mở trang tạo Admin đầu tiên
   lib/admin/actions.ts    Mọi thao tác ghi dữ liệu
   proxy.ts                Chặn người chưa đăng nhập ngay ở cửa /admin
 supabase/
-  migrations/             SQL tạo bảng và phân quyền (0001 bán hàng, 0002 quản trị)
+  migrations/             SQL tạo bảng và phân quyền (0001 bán hàng, 0002 quản trị, 0003 bảo mật)
   seed.sql                Sản phẩm mẫu
 scripts/                  Công cụ tạo tài khoản Admin, ảnh mẫu, seed.sql và bản một file (mot-file/)
 ```
