@@ -5,8 +5,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE } from "@/lib/admin/session-cookie";
 
+/** Hai trang duy nhất mở được khi chưa đăng nhập. */
+const PUBLIC_PAGES = ["/admin/dang-nhap", "/admin/tao-tai-khoan"];
+
 export function proxy(request: NextRequest) {
-  if (request.cookies.has(SESSION_COOKIE) || request.nextUrl.pathname === "/admin/dang-nhap") {
+  if (request.cookies.has(SESSION_COOKIE) || PUBLIC_PAGES.includes(request.nextUrl.pathname)) {
     return NextResponse.next();
   }
   return NextResponse.redirect(new URL("/admin/dang-nhap", request.url));

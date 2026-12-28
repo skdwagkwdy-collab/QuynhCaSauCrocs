@@ -81,12 +81,28 @@ Khi lưu, trang bán hàng đổi theo ngay. Sửa thẳng trong Table Editor c�
 
 ## 5. Đưa lên mạng
 
+### Vercel và Supabase
+
+1. Mở [vercel.com/new](https://vercel.com/new), đăng nhập bằng GitHub, chọn kho này. Ở **Environment Variables** thêm `ADMIN_SETUP_CODE` với một mã tự đặt từ 12 ký tự, rồi bấm **Deploy**. Lúc này web chạy bằng dữ liệu mẫu.
+2. Trong dự án trên Vercel, mở **Storage**, tạo cơ sở dữ liệu **Supabase**, chọn vùng Singapore và nối vào dự án. Vercel tự điền địa chỉ và các khóa Supabase, không cần chép tay.
+3. Trong **SQL Editor** của Supabase, chạy `0001_catalog.sql` rồi `0002_admin.sql` trong `supabase/migrations/`. Muốn có sản phẩm mẫu thì chạy thêm `supabase/seed.sql`.
+4. Trên Vercel, mở **Deployments**, bấm **Redeploy** để web nhận các khóa mới.
+5. Mở `/admin`, nhập mã ở bước 1 và đặt tên đăng nhập, mật khẩu. Trang tạo tài khoản tự đóng khi đã có một tài khoản. Sau đó nên xóa biến `ADMIN_SETUP_CODE`.
+
+Mỗi lần nhánh `main` trên GitHub thay đổi, Vercel tự cập nhật web. Có tên miền riêng thì thêm ở **Settings > Domains** rồi Redeploy.
+
+Máy chủ đặt ở Singapore (`vercel.json`). Đổi vùng của Supabase thì đổi theo để web không bị chậm.
+
+Gói Hobby miễn phí của Vercel chỉ cho dùng cá nhân, phi thương mại ([điều khoản](https://vercel.com/terms), mục 4). Web bán hàng thật cần gói Pro.
+
+### Máy chủ khác
+
 ```bash
 npm run build   # tạo bản chạy thật
 npm run start   # chạy bản đó
 ```
 
-Có thể dùng Vercel hoặc máy chủ bất kỳ có Node.js. Nhớ điền các biến ở mục 2, 3 và 4 vào phần Environment Variables của nơi đặt web **trước khi** build. Lúc build cần có mạng để tải font.
+Dùng được máy chủ bất kỳ có Node.js. Điền các biến ở mục 2, 3 và 4 **trước khi** build. Lúc build cần có mạng để tải font.
 
 ### Lưu ra màn hình chính, mở toàn màn hình
 
@@ -127,6 +143,7 @@ src/
   lib/filters.ts          Quy tắc lọc và tìm kiếm
   lib/contact.ts          Tạo link và lời nhắn Zalo, Messenger
   lib/admin/auth.ts       Phiên đăng nhập, kiểm tra quyền Admin
+  lib/admin/setup.ts      Điều kiện mở trang tạo Admin đầu tiên
   lib/admin/actions.ts    Mọi thao tác ghi dữ liệu
   proxy.ts                Chặn người chưa đăng nhập ngay ở cửa /admin
 supabase/

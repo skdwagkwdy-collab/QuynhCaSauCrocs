@@ -3,7 +3,12 @@ import type { NextConfig } from "next";
 // Cho phép next/image hiển thị ảnh lưu trong Supabase Storage của dự án.
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 
+// Địa chỉ website (dùng trong link gửi khách). Trên Vercel tự lấy tên miền chính nếu chưa điền.
+const vercelDomain = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || (vercelDomain && `https://${vercelDomain}`);
+
 const nextConfig: NextConfig = {
+  env: siteUrl ? { NEXT_PUBLIC_SITE_URL: siteUrl } : {},
   cacheComponents: true,
   partialPrefetching: true,
   images: {

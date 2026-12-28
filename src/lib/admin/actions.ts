@@ -14,6 +14,7 @@ import { isUuid } from "./data";
 import { adminConfigured, db } from "./db";
 import { isShopImage, removeImages } from "./images";
 import { hashPassword, PASSWORD_MAX, PASSWORD_MIN, verifyPassword } from "./password";
+import { isSetupCode, setupOpen } from "./setup";
 import { LIMITS, type ActionResult, type ProductInput } from "./types";
 
 const EXPIRED: ActionResult = {
@@ -59,6 +60,37 @@ export async function login(_prev: ActionResult, form: FormData): Promise<Action
 
   await db().from("admin_login_attempts").delete().eq("username", username);
   await destroySession(); // bỏ phiên cũ của trình duyệt này, nếu có
+  await createSession(user.id);
+  redirect("/admin");
+}
+
+/** Tạo tài khoản Admin đầu tiên. Điều kiện mở nằm trong ./setup, và được kiểm tra lại ở đây. */
+export async function createFirstAdmin(_prev: ActionResult, form: FormData): Promise<ActionResult> {
+  if (!(await setupOpen())) return { error: "Web đã có tài khoản quản trị. Hãy mở /admin để đăng nhập." };
+  const code = form.get("code");
+  const username = text(form.get("username")).toLowerCase();
+  const password = form.get("password");
+  if (typeof code !== "string" || typeof password !== "string") return { error: "Nhập đủ các ô." };
+  if (!/^[a-z0-9._-]{3,40}$/.test(username)) {
+    return { error: "Tên đăng nhập dài 3 đến 40 ký tự, chỉ gồm chữ không dấu, số, dấu chấm, gạch ngang, gạch dưới." };
+  }
+  if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX) {
+    return { error: `Mật khẩu cần từ ${PASSWORD_MIN} đến ${PASSWORD_MAX} ký tự.` };
+  }
+  if (password !== form.get("confirm")) return { error: "Hai lần nhập mật khẩu không giống nhau." };
+
+  // Dùng chung giới hạn với đăng nhập, để người lạ không dò được mã cài đặt.
+  const { data: allowed, error: limitError } = await db().rpc("admin_login_begin", { p_username: "(tao-tai-khoan)", p_ip: "tao-tai-khoan" });
+  if (limitError) return failed("Chưa tạo được tài khoản", limitError);
+  if (!allowed) return { error: "Đã thử quá nhiều lần. Hãy đợi 15 phút rồi thử lại." };
+  if (code.length > PASSWORD_MAX || !isSetupCode(code)) return { error: "Mã cài đặt không đúng." };
+
+  const { data: user, error } = await db()
+    .from("admin_users")
+    .insert({ username, password_hash: await hashPassword(password) })
+    .select("id")
+    .single<{ id: string }>();
+  if (error) return failed("Chưa tạo được tài khoản", error);
   await createSession(user.id);
   redirect("/admin");
 }
