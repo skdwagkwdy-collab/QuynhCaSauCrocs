@@ -3,8 +3,8 @@
  *  - đã điền Supabase trong .env.local -> đọc từ Supabase
  *  - chưa điền -> dùng dữ liệu mẫu trong src/data/sample-data.ts
  *
- * Kết quả được lưu đệm khoảng 1 phút. Trang quản trị có thể gọi revalidateTag(CATALOG_TAG, "max")
- * sau khi lưu để trang bán hàng cập nhật sớm hơn.
+ * Kết quả được lưu đệm theo CATALOG_LIFE. Trang quản trị gọi updateTag(CATALOG_TAG) sau khi lưu
+ * để trang bán hàng cập nhật sớm hơn.
  */
 import { createClient } from "@supabase/supabase-js";
 import { cacheLife, cacheTag } from "next/cache";
@@ -13,6 +13,16 @@ import { compareSizes } from "./format";
 import type { Category, Product } from "./types";
 
 export const CATALOG_TAG = "catalog";
+
+/**
+ * Thời gian lưu đệm, tính bằng giây.
+ * Trang quản trị lưu xong thì máy chủ có nội dung mới ngay, nhưng điện thoại của khách đang mở web không biết điều đó.
+ *  - stale: điện thoại dùng lại trang đã xem tối đa 30 giây rồi hỏi lại máy chủ (30 là mức thấp nhất Next.js cho phép).
+ *  - revalidate: khi dữ liệu đổi mà không qua trang quản trị, máy chủ đọc lại sau 1 phút.
+ *  - expire: quá 5 phút không ai mở thì người mở tiếp theo chờ nội dung mới, không thấy bản cũ.
+ *    Dưới 5 phút thì Next.js không tạo sẵn trang nữa, web sẽ chậm đi.
+ */
+const CATALOG_LIFE = { stale: 30, revalidate: 60, expire: 300 };
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -38,7 +48,7 @@ const bySortOrder = (a: { sort_order: number }, b: { sort_order: number }) => a.
 
 export async function getCategories(): Promise<Category[]> {
   "use cache";
-  cacheLife("minutes");
+  cacheLife(CATALOG_LIFE);
   cacheTag(CATALOG_TAG);
 
   if (!supabase) return sampleCategories;
@@ -53,7 +63,7 @@ export async function getCategories(): Promise<Category[]> {
  */
 export async function getProducts(): Promise<Product[]> {
   "use cache";
-  cacheLife("minutes");
+  cacheLife(CATALOG_LIFE);
   cacheTag(CATALOG_TAG);
 
   if (!supabase) return sampleProducts;
