@@ -8,6 +8,7 @@ export function useRouter() {
   const navigate = useNavigate();
   return {
     back: () => history.back(),
+    refresh: () => {}, // không có máy chủ để lấy lại dữ liệu
     push: (href: string, o?: { scroll?: boolean }) => navigate(href, o),
     replace: (href: string, o?: { scroll?: boolean }) => navigate(href, { ...o, replace: true }),
   };

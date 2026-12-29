@@ -16,7 +16,7 @@ export const CATALOG_TAG = "catalog";
 
 /**
  * Thời gian lưu đệm, tính bằng giây.
- * Trang quản trị lưu xong thì máy chủ có nội dung mới ngay, nhưng điện thoại của khách đang mở web không biết điều đó.
+ * Trang quản trị lưu xong thì máy chủ có nội dung mới ngay, còn trang khách đang mở thì tự hỏi lại (components/LiveUpdate.tsx).
  *  - stale: điện thoại dùng lại trang đã xem tối đa 30 giây rồi hỏi lại máy chủ (30 là mức thấp nhất Next.js cho phép).
  *  - revalidate: khi dữ liệu đổi mà không qua trang quản trị, máy chủ đọc lại sau 1 phút.
  *  - expire: quá 5 phút không ai mở thì người mở tiếp theo chờ nội dung mới, không thấy bản cũ.
@@ -90,4 +90,16 @@ export async function getProducts(): Promise<Product[]> {
 
 export async function getProduct(slug: string): Promise<Product | undefined> {
   return (await getProducts()).find((p) => p.slug === slug);
+}
+
+/** Mã ngắn, đổi khi bất kỳ danh mục hay sản phẩm đang bán nào đổi. Dùng trong components/LiveUpdate.tsx. */
+export async function getCatalogVersion(): Promise<string> {
+  "use cache";
+  cacheLife(CATALOG_LIFE);
+  cacheTag(CATALOG_TAG);
+
+  const content = JSON.stringify([await getCategories(), await getProducts()]);
+  let hash = 0;
+  for (let i = 0; i < content.length; i++) hash = (Math.imul(hash, 31) + content.charCodeAt(i)) | 0;
+  return `${content.length.toString(36)}-${(hash >>> 0).toString(36)}`;
 }
