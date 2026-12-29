@@ -69,7 +69,7 @@ Làm sau mục 3.
 
 Quên mật khẩu, hoặc mất cả điện thoại lẫn mã dự phòng, thì chạy lại `npm run tao-admin` với đúng tên cũ: lệnh đặt mật khẩu mới và tắt xác thực 2 lớp. Muốn khóa một tài khoản, sửa `is_active` thành `false` trong bảng `admin_users`.
 
-Khi lưu, trang bán hàng đổi theo ngay; điện thoại đang mở sẵn web thì sau khoảng 30 giây, khi bấm sang trang khác. Sửa thẳng trong Table Editor của Supabase thì có thể mất tới 5 phút.
+Khi lưu, trang bán hàng đổi theo ngay; điện thoại và máy tính đang mở sẵn web cũng tự đổi trong khoảng 15 giây, không cần tải lại. Sản phẩm nằm trong Supabase nên không cần đưa gì lên GitHub. Sửa thẳng trong Table Editor của Supabase thì có thể mất tới 5 phút.
 
 ### Bảo mật
 

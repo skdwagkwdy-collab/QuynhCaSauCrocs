@@ -2,10 +2,12 @@ import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { AppShell } from "@/components/AppShell";
 import { DemoNotice } from "@/components/DemoNotice";
+import { LiveUpdate } from "@/components/LiveUpdate";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { TabBar } from "@/components/TabBar";
 import { site } from "@/config/site";
+import { getCatalogVersion } from "@/lib/catalog";
 
 /** Khung của trang khách: đầu trang, chân trang, thông tin SEO. */
 export const metadata: Metadata = {
@@ -48,6 +50,14 @@ export default function ShopLayout({ children }: { children: React.ReactNode }) 
         <TabBar />
       </Suspense>
       <AppShell />
+      <Suspense>
+        <CatalogUpdates />
+      </Suspense>
     </div>
   );
+}
+
+/** Gắn mã phiên bản dữ liệu của trang này để LiveUpdate so với bản mới nhất trên máy chủ. */
+async function CatalogUpdates() {
+  return <LiveUpdate version={await getCatalogVersion()} />;
 }
